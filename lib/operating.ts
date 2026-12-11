@@ -1,4 +1,4 @@
-import { OPERATING_RULES } from "@/lib/config";
+import { OPERATING_RULES, operatingEndException } from "@/lib/config";
 import { dayOfWeek, toMinutes, todayYmdSeoul } from "@/lib/datetime";
 import { isHolidayCached, getHolidayNameCached, loadedHolidayNames, loadedHolidaySet } from "@/lib/holidays";
 import { lectureOperatingCheck, lectureOperatingRanges } from "@/lib/rules/lecturePlan";
@@ -29,10 +29,11 @@ function pad2(n: number) {
  * - 화요일(2): 10:00~20:00
  * - 그 외 평일: 10:00~17:00
  */
-export function operatingRangesForDate(dateYmd: string): TimeRange[] {
+export function operatingRangesForDate(dateYmd: string, roomId?: string): TimeRange[] {
   // ★ 규칙 본체는 lib/rules/lecturePlan.ts(순수 함수 · 3-3). 여기는 공휴일 캐시를 넘기는 래퍼.
   // 공휴일 체크 (ensureHolidaysLoaded() 선행 필요)
-  return lectureOperatingRanges(dateYmd, loadedHolidaySet());
+  // roomId를 주면 그 공간·날짜의 마감 예외(config OPERATING_END_EXCEPTIONS)까지 반영
+  return lectureOperatingRanges(dateYmd, loadedHolidaySet(), undefined, operatingEndException(roomId, dateYmd));
 }
 
 /**
@@ -60,8 +61,8 @@ function fromMinutes(min: number) {
 /**
  * 날짜(운영 규칙)에 맞는 30분 단위 기본 슬롯을 생성합니다.
  */
-export function buildHourSlotsForDate(dateYmd: string): HourSlot[] {
-  const ranges = operatingRangesForDate(dateYmd);
+export function buildHourSlotsForDate(dateYmd: string, roomId?: string): HourSlot[] {
+  const ranges = operatingRangesForDate(dateYmd, roomId);
   const out: HourSlot[] = [];
 
   for (const r of ranges) {

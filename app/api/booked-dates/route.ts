@@ -63,7 +63,7 @@ export async function GET(req: Request) {
       // 일요일·공휴일은 스킵 (캘린더 UI에서 별도 표시)
       if (dow === 0) continue;
 
-      const baseSlots = buildHourSlotsForDate(date);
+      const baseSlots = buildHourSlotsForDate(date, roomId);
       if (baseSlots.length === 0) continue;
 
       // 해당 날짜에 대한 기존 예약 필터

@@ -58,7 +58,7 @@ export async function GET(req: Request) {
 
     // 1) 날짜 자체가 불가한 경우(과거/일요일/공휴일 등)
     const today = todayYmdSeoul();
-    const baseSlots = buildHourSlotsForDate(date);
+    const baseSlots = buildHourSlotsForDate(date, roomId);
     if (date < today || baseSlots.length === 0) {
       const reason = explainNoAvailability(date, { todayYmd: today });
       const payload: AvailabilityResponse = {

@@ -343,3 +343,37 @@ describe("서면 접수 강의실 평일 18:00 (2026-11-18)", () => {
     expect(planLecture({ roomId: "sangsang1", sessions: [S("2026-12-05", "10:00", "13:00")], holidays: new Set(), todayYmd: TODAY, offline: true }).issues.map((i) => i.code)).toEqual(["OUT_OF_HOURS"]);
   });
 });
+
+// ─── 날짜·공간별 마감 예외 (config OPERATING_END_EXCEPTIONS) ───
+describe("마감 예외 — 2026-12-14 북카페 18:00", () => {
+  const { lectureOperatingRanges, lectureOperatingCheck, planLecture } = require("@/lib/rules/lecturePlan");
+  const { operatingEndException } = require("@/lib/config");
+  const none = new Set<string>();
+
+  it("예외는 그 공간·그 날짜에만 걸린다", () => {
+    expect(operatingEndException("bookcafe", "2026-12-14")).toBe("18:00");
+    expect(operatingEndException("bookcafe", "2026-12-15")).toBeUndefined();
+    expect(operatingEndException("gallery", "2026-12-14")).toBeUndefined();
+  });
+
+  it("예외 시각이 평소 마감보다 늦을 때만 늘어난다", () => {
+    expect(lectureOperatingRanges("2026-12-14", none, undefined, "18:00")[0].end).toBe("18:00");
+    expect(lectureOperatingRanges("2026-12-15", none, undefined, "18:00")[0].end).toBe("20:00"); // 화요일
+    expect(lectureOperatingRanges("2026-12-14", new Set(["2026-12-14"]), undefined, "18:00")).toEqual([]); // 휴관일은 안 열림
+  });
+
+  it("온라인 신청: 북카페 12/14 17:00~18:00 통과 · 18:30은 그날 시간으로 안내", () => {
+    expect(lectureOperatingCheck("2026-12-14", "17:00", "18:00", none, undefined, undefined, "18:00").ok).toBe(true);
+    const bad = lectureOperatingCheck("2026-12-14", "17:00", "18:30", none, undefined, undefined, "18:00");
+    expect(bad.ok).toBe(false);
+    expect(bad.message).toContain("10:00~18:00");
+  });
+
+  it("planLecture: 북카페 12/14만 18:00까지 · 다른 날·다른 공간은 그대로", () => {
+    const base = { holidays: none, todayYmd: "2026-12-11" };
+    const ok = planLecture({ ...base, roomId: "bookcafe", sessions: [{ date: "2026-12-14", startTime: "14:00", endTime: "18:00" }] });
+    expect(ok.issues).toEqual([]);
+    const otherDay = planLecture({ ...base, roomId: "bookcafe", sessions: [{ date: "2026-12-16", startTime: "14:00", endTime: "18:00" }] });
+    expect(otherDay.issues.some((i: { code: string }) => i.code === "OUT_OF_HOURS")).toBe(true);
+  });
+});

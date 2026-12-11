@@ -8,7 +8,7 @@
  *   새로 생긴 것은 "오늘 이미 지난 시각"(nowHm을 넘길 때만) 하나뿐이다.
  */
 
-import { OFFLINE_LECTURE_WEEKDAY_END, OPERATING_RULES } from "@/lib/config";
+import { OFFLINE_LECTURE_WEEKDAY_END, OPERATING_RULES, operatingEndException } from "@/lib/config";
 import { TIME_CONSTANTS } from "@/lib/constants";
 import { overlaps, toMinutes } from "@/lib/datetime";
 import { computeBaseTotalKRW } from "@/lib/pricing";
@@ -107,14 +107,21 @@ function isHm(s: string): boolean {
 export function lectureOperatingRanges(
   dateYmd: string,
   holidays: ReadonlySet<string>,
-  weekdayEnd?: string
+  weekdayEnd?: string,
+  /** 그 날짜·공간의 마감 예외(config OPERATING_END_EXCEPTIONS) — 평소 마감보다 늦을 때만 적용 */
+  exceptionEnd?: string
 ): Array<{ start: string; end: string; label: string }> {
   const dow = dayOfWeek(dateYmd);
   if (dow === 0) return [];
   if (holidays.has(dateYmd)) return [];
-  if (dow === 6) return [{ ...OPERATING_RULES.saturday, label: "토요일" }];
-  if (dow === 2) return [{ ...OPERATING_RULES.tuesday, label: "화요일" }];
-  return [{ ...OPERATING_RULES.weekday, ...(weekdayEnd ? { end: weekdayEnd } : {}), label: "평일" }];
+  const base =
+    dow === 6
+      ? { ...OPERATING_RULES.saturday, label: "토요일" }
+      : dow === 2
+        ? { ...OPERATING_RULES.tuesday, label: "화요일" }
+        : { ...OPERATING_RULES.weekday, ...(weekdayEnd ? { end: weekdayEnd } : {}), label: "평일" };
+  if (exceptionEnd && isHm(exceptionEnd) && toMinutes(exceptionEnd) > toMinutes(base.end)) return [{ ...base, end: exceptionEnd }];
+  return [base];
 }
 
 /**
@@ -127,7 +134,9 @@ export function lectureOperatingCheck(
   holidays: ReadonlySet<string>,
   holidayNames?: ReadonlyMap<string, string>,
   /** 서면 접수 강의실만 평일 마감을 늦춘다(OFFLINE_LECTURE_WEEKDAY_END) */
-  weekdayEnd?: string
+  weekdayEnd?: string,
+  /** 그 날짜·공간의 마감 예외(config OPERATING_END_EXCEPTIONS) */
+  exceptionEnd?: string
 ): LectureOperatingResult {
   const dow = dayOfWeek(dateYmd);
   if (dow === 0) return { ok: false, code: "CLOSED_DAY", message: "일요일은 대관 신청이 불가합니다." };
@@ -140,11 +149,17 @@ export function lectureOperatingCheck(
   const e = toMinutes(endTime);
   if (!(s < e)) return { ok: false, code: "OUT_OF_HOURS", message: "종료 시간이 시작 시간보다 빠를 수 없습니다." };
 
-  const ranges = lectureOperatingRanges(dateYmd, holidays, weekdayEnd);
+  const ranges = lectureOperatingRanges(dateYmd, holidays, weekdayEnd, exceptionEnd);
   if (ranges.length === 0) return { ok: false, code: "OUT_OF_HOURS", message: "운영 시간이 없습니다." };
 
   const inAny = ranges.some((r) => toMinutes(r.start) <= s && e <= toMinutes(r.end));
   if (inAny) return { ok: true };
+
+  // 마감 예외가 실제로 적용된 날은 그날 시간으로 안내
+  const plain = lectureOperatingRanges(dateYmd, holidays, weekdayEnd);
+  if (ranges[0].end !== plain[0]?.end) {
+    return { ok: false, code: "OUT_OF_HOURS", message: `이 날은 ${ranges[0].start}~${ranges[0].end} 안에서만 신청 가능합니다.` };
+  }
 
   if (dow === 6) return { ok: false, code: "OUT_OF_HOURS", message: "토요일 운영시간(10:00~12:00) 내에서만 신청 가능합니다." };
   if (dow === 2) return { ok: false, code: "OUT_OF_HOURS", message: "화요일 운영시간(10:00~20:00) 내에서만 신청 가능합니다." };
@@ -255,7 +270,7 @@ export function planLecture(args: {
         if (dayOfWeek(s.date) === 0) {
           push("CLOSED_DAY", SUNDAY_CLOSED_MESSAGE);
         } else {
-          const op = lectureOperatingCheck(s.date, s.startTime, s.endTime, holidays, holidayNames, weekdayEnd);
+          const op = lectureOperatingCheck(s.date, s.startTime, s.endTime, holidays, holidayNames, weekdayEnd, operatingEndException(roomId, s.date));
           if (!op.ok) push(op.code, op.message);
         }
       }

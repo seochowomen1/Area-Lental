@@ -14,6 +14,7 @@ import type { SpaceRoom } from "@/lib/space";
 import { REQUEST_LIMITS } from "@/lib/constants";
 import { dayOfWeek, dowLabel, formatKoDate, kstNow } from "@/lib/rules/ymd";
 import { lectureOperatingRanges, planLecture } from "@/lib/rules/lecturePlan";
+import { operatingEndException } from "@/lib/config";
 import { useBookedDates } from "@/lib/client/useBookedDates";
 import { endOptionsFor, isComplete, startOptionsFor, toMin, type Slot } from "@/lib/apply/times";
 import {
@@ -120,10 +121,10 @@ export default function LectureDatePicker({
 
   /** 오늘 남은 시작 시각이 있는가(마감 판정) */
   const todayHasStartLeft = useMemo(() => {
-    const ranges = lectureOperatingRanges(today, holidaySet);
+    const ranges = lectureOperatingRanges(today, holidaySet, undefined, operatingEndException(room.id, today));
     const n = today === now.ymd ? toMin(now.hm) : 0;
     return ranges.some((r) => toMin(r.end) - 60 >= Math.ceil(n / 30) * 30);
-  }, [today, holidaySet, now]);
+  }, [today, holidaySet, now, room.id]);
 
   const cellFor = useCallback(
     (ymd: string): CellSpec => {
@@ -229,7 +230,7 @@ export default function LectureDatePicker({
     router.push(applyHrefForSessions(room.id, sessions));
   }
 
-  const ranges = activeDate ? lectureOperatingRanges(activeDate, holidaySet) : [];
+  const ranges = activeDate ? lectureOperatingRanges(activeDate, holidaySet, undefined, operatingEndException(room.id, activeDate)) : [];
   const canAdd = sessions.length > 0 && sessions.length < REQUEST_LIMITS.BATCH_MAX_SESSIONS;
 
   const sessionList = (where: "main" | "side") =>

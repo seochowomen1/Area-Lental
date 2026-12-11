@@ -58,6 +58,22 @@ export const OPERATING_RULES = {
  */
 export const OFFLINE_LECTURE_WEEKDAY_END = "18:00";
 
+/**
+ * 특정 날짜·공간만 마감 시각을 늦추는 예외 (온라인 신청·서면 등록 모두 적용)
+ * - 그날 평소 마감보다 늦을 때만 효과가 있음 · 일요일·공휴일(휴관)은 열리지 않음
+ * - 지난 날짜 줄은 지워도 됨
+ */
+export const OPERATING_END_EXCEPTIONS: ReadonlyArray<{ roomId: string; date: string; end: string }> = [
+  // 2026-12-14(월) 북카페 18:00까지 (2026-12-11 사용자 요청)
+  { roomId: "bookcafe", date: "2026-12-14", end: "18:00" },
+];
+
+/** 그 공간·날짜에 걸린 마감 예외 시각(없으면 undefined) */
+export function operatingEndException(roomId: string | undefined | null, dateYmd: string): string | undefined {
+  if (!roomId) return undefined;
+  return OPERATING_END_EXCEPTIONS.find((x) => x.roomId === roomId && x.date === dateYmd)?.end;
+}
+
 export const OPERATING_NOTICE_TEXT = "평일 10~17 / 화 10~20 / 토 10~12 (일·공휴일 휴관)";
 
 export const UPLOAD = {
